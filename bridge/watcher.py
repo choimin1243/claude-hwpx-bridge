@@ -6,6 +6,7 @@
   다운로드\\클로드요청\\아무이름.txt
   다운로드\\클로드요청_아무이름.txt
 결과 나오는 곳:  다운로드\\클로드완료\\<요청이름>\\*.hwpx  (+ 결과.txt)
+읽기:  다운로드\\클로드요청\\ 에 .hwp/.hwpx 를 넣으면 → 요약.txt (같은 이름 .txt 를 같이 넣으면 추가 지시)
 """
 import os, sys, time, shutil, subprocess, datetime
 from pathlib import Path
@@ -33,7 +34,7 @@ def find_claude():
 
 def requests():
     items = []
-    if REQ_DIR.exists(): items += [p for p in REQ_DIR.glob("*.txt")]
+    if REQ_DIR.exists(): items += [p for p in REQ_DIR.iterdir() if p.suffix.lower() in (".txt", ".hwp", ".hwpx")]
     if DL.exists(): items += [p for p in DL.glob("클로드요청_*.txt")]
     # 다운로드 중인 파일은 건너뜀(10초 이상 안 바뀐 것만)
     return sorted([p for p in items if time.time() - p.stat().st_mtime > 10], key=lambda p: p.stat().st_mtime)
@@ -48,10 +49,29 @@ def handle(req, claude):
     stem = req.stem.replace("클로드요청_", "")[:40] or "요청"
     work = OUT_DIR / f"{datetime.datetime.now():%m%d-%H%M}_{stem}"
     work.mkdir(parents=True, exist_ok=True)
-    text = read_text(req)
-    shutil.move(str(req), work / "요청.txt")
+    is_doc = req.suffix.lower() in (".hwp", ".hwpx")
+    if is_doc:
+        dst = work / req.name; shutil.move(str(req), dst)
+        side = req.with_suffix(".txt")  # 같은 이름 .txt 가 있으면 추가 지시로 사용
+        extra = read_text(side) if side.exists() else ""
+        if side.exists(): shutil.move(str(side), work / "요청.txt")
+    else:
+        text = read_text(req)
+        shutil.move(str(req), work / "요청.txt")
     (work / "처리중.txt").write_text("클로드가 한글 파일을 만드는 중입니다. 1~3분 기다려 주세요.", encoding="utf-8")
-    prompt = f"""아래 요청으로 한글(hwpx) 문서를 만들어라.
+    if is_doc:
+        prompt = f"""한글 문서 '{dst.name}' 를 읽고 정리해라.
+1. 실행: python "{SKILL / 'scripts' / 'read_hwp.py'}" "{dst.name}" 읽기
+2. 읽기/본문.txt 를 읽고, 필요하면 읽기/쪽_N.png 를 Read 로 열어 표·서식을 확인한다.
+3. 현재 폴더에 '요약.txt' 를 쓴다(UTF-8): 
+   - 한 줄 요약
+   - 기한(날짜·시각) / 제출물 / 대상 / 담당·문의 / 해야 할 일(체크리스트)
+   - 빈칸으로 남은 양식 칸 목록(있으면)
+   없는 항목은 '없음'. 지어내지 말 것.
+{('[추가 지시]' + chr(10) + extra) if extra else ''}
+"""
+    else:
+        prompt = f"""아래 요청으로 한글(hwpx) 문서를 만들어라.
 스킬 설명서: {SKILL / 'SKILL.md'} 를 먼저 읽고 그대로 따른다.
 생성 스크립트: {SKILL / 'scripts' / 'make_hwpx.py'}
 명세.json 과 결과 .hwpx 는 현재 폴더({work})에 만든다. python 명령은 python-hwpx 가 깔린 파이썬이다.
@@ -73,7 +93,9 @@ def handle(req, claude):
     except subprocess.TimeoutExpired:
         out = "시간 초과(15분)"
     (work / "처리중.txt").unlink(missing_ok=True)
-    files = sorted(work.glob("*.hwpx"))
+    files = sorted(p for p in work.glob("*.hwpx") if not (is_doc and p.name == dst.name))
+    if is_doc:
+        files = [work / "요약.txt"] if (work / "요약.txt").exists() else []
     status = "완료" if files else "실패"
     (work / "결과.txt").write_text(f"{status}\n" + "\n".join(f.name for f in files) + "\n\n" + out.strip()[-3000:], encoding="utf-8")
     log(f"{status} {work.name} {[f.name for f in files]}")

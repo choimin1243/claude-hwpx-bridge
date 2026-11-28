@@ -12,8 +12,8 @@ BASE.mkdir(exist_ok=True)
 if not (BASE / ".venv").exists():
     step("파이썬 가상환경 만드는 중"); venv.create(BASE / ".venv", with_pip=True)
 py = BASE / ".venv" / "Scripts" / "python.exe"; pyw = py.with_name("pythonw.exe")
-step("python-hwpx 설치 중 (1~2분)")
-subprocess.check_call([str(py), "-m", "pip", "install", "-q", "--disable-pip-version-check", "python-hwpx==6.9.0"])
+step("python-hwpx·rhwp 설치 중 (1~2분)")
+subprocess.check_call([str(py), "-m", "pip", "install", "-q", "--disable-pip-version-check", "python-hwpx==6.9.0", "rhwp-python==0.8.1"])
 step("스킬 복사 → %USERPROFILE%\\.claude\\skills\\hwpx-gian")
 dst = HOME / ".claude" / "skills" / "hwpx-gian"
 if dst.exists(): shutil.rmtree(dst)

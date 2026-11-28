@@ -49,7 +49,11 @@ def main(spec_path, out_path):
     for t in tables:
         head, rows = t.get("머리", []), t.get("행", [])
         n_rows, n_cols = len(rows) + (1 if head else 0), max(len(head), *(len(r) for r in rows)) if rows else len(head)
-        tbl = doc.add_table(n_rows, n_cols)
+        tbl = doc.add_table(n_rows, n_cols, height=n_rows * 2400)
+        try:
+            tbl.set_treat_as_char(True)
+        except Exception:
+            pass
         r0 = 0
         if head:
             for c, v in enumerate(head):
@@ -79,7 +83,15 @@ def main(spec_path, out_path):
     # 검증: 다시 열어 글자 확인
     back = HwpxDocument.open(out_path).text.plain()
     assert s["제목"] in back, "검증 실패: 제목이 문서에 없음"
-    print("OK", out_path, len(back), "자")
+    preview = ""
+    try:  # rhwp 로 1쪽을 그림으로 그려 눈으로 확인할 수 있게 한다
+        import rhwp
+        png = str(out_path).rsplit(".", 1)[0] + "_미리보기.png"
+        open(png, "wb").write(bytes(rhwp.parse(str(out_path)).render_png(page=0)))
+        preview = " 미리보기=" + png
+    except Exception as e:
+        preview = f" (미리보기 생략: {e.__class__.__name__})"
+    print("OK", out_path, len(back), "자" + preview)
 
 if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2])
